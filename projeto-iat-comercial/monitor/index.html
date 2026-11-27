@@ -170,8 +170,8 @@ html, body {
 }
 .obj-linha { display:flex; align-items:center; gap:8px; }
 .obj-linha > div { flex:1; }
-.obj-trofeu { font-size:22px; line-height:1; display:none; filter: drop-shadow(0 0 8px rgba(255,200,0,.7)); animation: trofeuPulse 1.8s ease-in-out infinite; }
-.obj-trofeu.on { display:inline-block; }
+.obj-trofeu { font-size:22px; line-height:1; display:inline-block; visibility:hidden; width:26px; text-align:center; filter: drop-shadow(0 0 8px rgba(255,200,0,.7)); animation: trofeuPulse 1.8s ease-in-out infinite; }
+.obj-trofeu.on { visibility:visible; } /* espaço sempre reservado: as duas barras ficam do mesmo tamanho */
 @keyframes trofeuPulse { 0%,100%{ transform:scale(1) } 50%{ transform:scale(1.15) } }
 #supermeta { margin-top:12px; }
 #supermeta.hide-super { display:none; }

@@ -29,7 +29,10 @@ select:focus{border-color:var(--accent)}
 .sdot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:4px;flex-shrink:0}
 .sdot-green{background:var(--green)} .sdot-yellow{background:var(--yellow)} .sdot-gray{background:#94a3b8}
 main{padding:var(--pad);max-width:1400px;margin:0 auto}
-.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.kpi-geral{font-size:10.5px;color:var(--dim,#6b7280);margin-top:6px;padding-top:6px;border-top:1px dashed var(--border)}
+tr.linha-fora td{opacity:.5}
+tr.linha-fora td:last-child{opacity:1}
 .kpi{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);padding:14px;position:relative;overflow:hidden}
 .kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--kpi-color,var(--accent))}
 .kpi-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px}
@@ -412,38 +415,61 @@ function applyFilters(){
 }
 
 function renderAll(rows, mesSelecionado){
-  const valid = rows.filter(r=>!r.cancelado);
-  const nVal=rows.filter(r=>r.status==='validado').length;
-  const nPend=rows.filter(r=>r.status==='pendencia').length;
-  const nAg=rows.filter(r=>r.status==='nao_conferido').length;
+  // Painel do COMERCIAL: totais só do time; venda direta/parceiro e estornos ficam em cards à parte
+  const geral    = rows.filter(r=>!r.cancelado);
+  const valid    = geral.filter(r=>ehConsultorTime(r.consultor));
+  const direta   = geral.filter(r=>!ehConsultorTime(r.consultor));
+  const estornos = rows.filter(r=>r.cancelado && ehConsultorTime(r.consultor));
+  const soma = arr=>arr.reduce((s,r)=>s+(r.valor_final||0),0);
+
+  const nVal=valid.filter(r=>r.status==='validado').length;
+  const nPend=valid.filter(r=>r.status==='pendencia').length;
+  const nAg=valid.filter(r=>r.status==='nao_conferido').length;
   const nEst=rows.filter(r=>r.cancelado).length;
   document.getElementById('statusInfo').textContent=
-    `${nVal} validados · ${nPend} pendências · ${nAg} aguardando`+(nEst?` · ${nEst} estornada${nEst>1?'s':''}`:'')+` · ${valid.length} contabilizadas`;
+    `${nVal} validados · ${nPend} pendências · ${nAg} aguardando · ${valid.length} do comercial`
+    +(direta.length?` · ${direta.length} venda direta/parceiro`:'')+(nEst?` · ${nEst} estornada${nEst>1?'s':''}`:'');
 
-  const totalVal = valid.reduce((s,r)=>s+(r.valor_final||0),0);
+  const totalVal = soma(valid);
   const totalBase = valid.reduce((s,r)=>s+(r.valor_base||0),0);
   const ticket = valid.length ? totalVal/valid.length : 0;
   const desconto = totalBase - totalVal;
+  const totalGeral = soma(geral);
+  const totalDireta = soma(direta);
+  const totalEst = soma(estornos);
+  const pctEst = (totalVal+totalEst) ? (totalEst/(totalVal+totalEst)*100) : 0;
+  const plural=(n,s,p)=>n+' '+(n===1?s:p);
   document.getElementById('kpiGrid').innerHTML=`
     <div class="kpi" style="--kpi-color:#4f8ef7">
-      <div class="kpi-label">Total vendido</div>
+      <div class="kpi-label">Total vendido · comercial</div>
       <div class="kpi-value">${fmt(totalVal)}</div>
-      <div class="kpi-sub">${valid.length} vendas</div>
+      <div class="kpi-sub">${plural(valid.length,'venda','vendas')} do time</div>
+      <div class="kpi-geral">Total geral da planilha: ${fmt(totalGeral)}</div>
     </div>
     <div class="kpi" style="--kpi-color:#34d399">
       <div class="kpi-label">Ticket médio</div>
       <div class="kpi-value">${fmt(ticket)}</div>
-      <div class="kpi-sub">sobre valor final</div>
+      <div class="kpi-sub">sobre valor final · comercial</div>
     </div>
     <div class="kpi" style="--kpi-color:#eab308">
       <div class="kpi-label">Desconto concedido</div>
       <div class="kpi-value">${fmt(desconto)}</div>
-      <div class="kpi-sub">vs. tabela base</div>
+      <div class="kpi-sub">vs. tabela base · comercial</div>
     </div>
     <div class="kpi" style="--kpi-color:#a78bfa">
       <div class="kpi-label">Vendas validadas</div>
       <div class="kpi-value">${nVal}</div>
       <div class="kpi-sub">${nPend} pendências · ${nAg} aguardando</div>
+    </div>
+    <div class="kpi" style="--kpi-color:#94a3b8">
+      <div class="kpi-label">Venda direta / parceiros</div>
+      <div class="kpi-value">${fmt(totalDireta)}</div>
+      <div class="kpi-sub">${plural(direta.length,'venda','vendas')} · fora do total do comercial</div>
+    </div>
+    <div class="kpi" style="--kpi-color:#ef4444">
+      <div class="kpi-label">Cancelamentos / estornos</div>
+      <div class="kpi-value" style="color:#f87171">${fmt(totalEst)}</div>
+      <div class="kpi-sub">${plural(estornos.length,'venda','vendas')}${estornos.length?' · '+pctEst.toFixed(1).replace('.',',')+'% do vendido':''}</div>
     </div>`;
 
   // METAS
@@ -515,15 +541,21 @@ function renderAll(rows, mesSelecionado){
 
   // TABELA
   const nEstTab=rows.filter(r=>r.cancelado).length;
-  document.getElementById('tableCount').textContent=`(${valid.length}`+(nEstTab?` + ${nEstTab} estornada${nEstTab>1?'s':''}`:'')+`)`;
+  document.getElementById('tableCount').textContent=`(${valid.length} do comercial`
+    +(direta.length?` + ${direta.length} venda direta/parceiro`:'')
+    +(nEstTab?` + ${nEstTab} estornada${nEstTab>1?'s':''}`:'')+`)`;
   // Ordem de lançamento (carimbo do formulário); sem carimbo, usa data da venda + linha
   const chaveLanc=r=>(r.lancamento||r.data_venda||'')+'|'+String(r.linha||0).padStart(6,'0');
   const sorted=[...rows].sort((a,b)=>chaveLanc(b).localeCompare(chaveLanc(a)));
   document.getElementById('tableBody').innerHTML=sorted.map(r=>{
     const stMap={validado:['pill-green','Validado'],pendencia:['pill-yellow','Pendência'],nao_conferido:['pill-gray','Aguardando'],estornado:['pill-red','Estornada']};
-    const [stClass,stLabel]=r.cancelado?stMap.estornado:(stMap[r.status]||['pill-gray','Aguardando']);
+    const foraTime=!ehConsultorTime(r.consultor);
+    const rotFora=(()=>{const n=(r.consultor||'').toLowerCase();return n.includes('parceiro')?'Parceiro':(n.includes('venda')?'Venda direta':'Sem consultor');})();
+    const [stClass,stLabel]=r.cancelado?stMap.estornado:(foraTime?['pill-gray',rotFora]:(stMap[r.status]||['pill-gray','Aguardando']));
     const cor=COR(r.consultor);
-    return `<tr${r.cancelado?' class="linha-estornada" title="Estornada/cancelada — não entra nos totais"':''}>
+    const trAttr=r.cancelado?' class="linha-estornada" title="Estornada/cancelada — não entra nos totais"'
+      :(foraTime?' class="linha-fora" title="Fora do total do comercial"':'');
+    return `<tr${trAttr}>
       <td style="color:var(--muted);font-variant-numeric:tabular-nums">${(function(d){const p=(d||'').split('-');return p.length===3?p[2]+'/'+p[1]:d;})(r.data_venda)}</td>
       <td style="font-weight:700;color:${COR(r.consultor)}">${r.consultor}</td>
       <td>${r.nome}</td>
