@@ -71,6 +71,10 @@ tr:hover td{background:rgba(255,255,255,.02)}
 .pill-blue{background:rgba(79,142,247,.12);color:#7eb3ff}
 .pill-yellow{background:rgba(234,179,8,.12);color:#fde047}
 .pill-gray{background:rgba(148,163,184,.12);color:#94a3b8}
+.pill-red{background:rgba(239,68,68,.14);color:#f87171}
+tr.linha-estornada td{opacity:.55;text-decoration:line-through}
+tr.linha-estornada td:last-child{opacity:1;text-decoration:none}
+.sdot-red{background:#f87171}
 .marks-legend{display:flex;gap:16px;margin-top:12px;font-size:10px;color:var(--muted);flex-wrap:wrap}
 .marks-legend span{display:flex;align-items:center;gap:5px}
 .mline{width:14px;height:2px;border-radius:1px}
@@ -195,6 +199,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
   <span><span class="sdot sdot-green"></span>Verde = validado pelo financeiro</span>
   <span><span class="sdot sdot-yellow"></span>Amarelo = pendência</span>
   <span><span class="sdot sdot-gray"></span>Branco = aguardando validação</span>
+  <span><span class="sdot sdot-red"></span>Fonte vermelha = estornada/cancelada (não conta)</span>
   <span id="statusInfo" style="margin-left:auto;white-space:nowrap"></span>
 </div>
 <main>
@@ -326,7 +331,7 @@ function renderCampanha(mes, rows){
 
   // Ranking: só vendas VALIDADAS do time comercial
   const cMap={};
-  (rows||[]).filter(r=>r.status==='validado' && ehConsultorTime(r.consultor)).forEach(r=>{
+  (rows||[]).filter(r=>r.status==='validado' && !r.cancelado && ehConsultorTime(r.consultor)).forEach(r=>{
     const nome=(r.consultor||'').trim();
     cMap[nome]=(cMap[nome]||0)+(r.valor_final||0);
   });
@@ -411,8 +416,9 @@ function renderAll(rows, mesSelecionado){
   const nVal=rows.filter(r=>r.status==='validado').length;
   const nPend=rows.filter(r=>r.status==='pendencia').length;
   const nAg=rows.filter(r=>r.status==='nao_conferido').length;
+  const nEst=rows.filter(r=>r.cancelado).length;
   document.getElementById('statusInfo').textContent=
-    `${nVal} validados · ${nPend} pendências · ${nAg} aguardando · ${rows.length} total`;
+    `${nVal} validados · ${nPend} pendências · ${nAg} aguardando`+(nEst?` · ${nEst} estornada${nEst>1?'s':''}`:'')+` · ${valid.length} contabilizadas`;
 
   const totalVal = valid.reduce((s,r)=>s+(r.valor_final||0),0);
   const totalBase = valid.reduce((s,r)=>s+(r.valor_base||0),0);
@@ -508,15 +514,16 @@ function renderAll(rows, mesSelecionado){
   );
 
   // TABELA
-  document.getElementById('tableCount').textContent=`(${valid.length})`;
+  const nEstTab=rows.filter(r=>r.cancelado).length;
+  document.getElementById('tableCount').textContent=`(${valid.length}`+(nEstTab?` + ${nEstTab} estornada${nEstTab>1?'s':''}`:'')+`)`;
   // Ordem de lançamento (carimbo do formulário); sem carimbo, usa data da venda + linha
   const chaveLanc=r=>(r.lancamento||r.data_venda||'')+'|'+String(r.linha||0).padStart(6,'0');
-  const sorted=[...valid].sort((a,b)=>chaveLanc(b).localeCompare(chaveLanc(a)));
+  const sorted=[...rows].sort((a,b)=>chaveLanc(b).localeCompare(chaveLanc(a)));
   document.getElementById('tableBody').innerHTML=sorted.map(r=>{
-    const stMap={validado:['pill-green','Validado'],pendencia:['pill-yellow','Pendência'],nao_conferido:['pill-gray','Aguardando']};
-    const [stClass,stLabel]=stMap[r.status]||['pill-gray','Aguardando'];
+    const stMap={validado:['pill-green','Validado'],pendencia:['pill-yellow','Pendência'],nao_conferido:['pill-gray','Aguardando'],estornado:['pill-red','Estornada']};
+    const [stClass,stLabel]=r.cancelado?stMap.estornado:(stMap[r.status]||['pill-gray','Aguardando']);
     const cor=COR(r.consultor);
-    return `<tr>
+    return `<tr${r.cancelado?' class="linha-estornada" title="Estornada/cancelada — não entra nos totais"':''}>
       <td style="color:var(--muted);font-variant-numeric:tabular-nums">${(function(d){const p=(d||'').split('-');return p.length===3?p[2]+'/'+p[1]:d;})(r.data_venda)}</td>
       <td style="font-weight:700;color:${COR(r.consultor)}">${r.consultor}</td>
       <td>${r.nome}</td>

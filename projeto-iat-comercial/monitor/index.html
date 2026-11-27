@@ -168,6 +168,18 @@ html, body {
   min-width: 2px;
   position: relative;
 }
+.obj-linha { display:flex; align-items:center; gap:8px; }
+.obj-linha > div { flex:1; }
+.obj-trofeu { font-size:22px; line-height:1; display:none; filter: drop-shadow(0 0 8px rgba(255,200,0,.7)); animation: trofeuPulse 1.8s ease-in-out infinite; }
+.obj-trofeu.on { display:inline-block; }
+@keyframes trofeuPulse { 0%,100%{ transform:scale(1) } 50%{ transform:scale(1.15) } }
+#supermeta { margin-top:12px; }
+#supermeta.hide-super { display:none; }
+#supermeta-label { font-size:11px; font-weight:800; letter-spacing:.18em; color:#f5c542; margin-bottom:6px; text-shadow:0 0 10px rgba(245,197,66,.45); }
+#supermeta-barra-wrap { width:100%; height:22px; background:rgba(245,197,66,.14); border-radius:11px; overflow:hidden; position:relative; box-shadow: inset 0 0 0 1px rgba(245,197,66,.35); }
+#supermeta-barra-fill { height:100%; border-radius:11px; min-width:2px; transition: width 1.2s cubic-bezier(.4,0,.2,1);
+  background: linear-gradient(90deg, #b8860b 0%, #f5c542 55%, #ffe58a 100%); box-shadow: 0 0 14px rgba(245,197,66,.6); }
+#supermeta-pct { position:absolute; right:10px; top:50%; transform:translateY(-50%); font-size:11px; font-weight:800; color:#2a1d00; letter-spacing:.05em; white-space:nowrap; z-index:1; }
 #objetivo-pct {
   position: absolute;
   right: 10px; top: 50%;
@@ -775,9 +787,22 @@ html, body {
     </div>
     <div id="objetivo-realizado">R$ —</div>
     <div id="objetivo-meta-txt">meta: R$ 150.000</div>
-    <div id="objetivo-barra-wrap">
-      <div id="objetivo-barra-fill" style="width:0%"></div>
-      <div id="objetivo-pct">0%</div>
+    <div class="obj-linha">
+      <div id="objetivo-barra-wrap">
+        <div id="objetivo-barra-fill" style="width:0%"></div>
+        <div id="objetivo-pct">0%</div>
+      </div>
+      <span id="objetivo-trofeu" class="obj-trofeu" title="Objetivo batido!">🏆</span>
+    </div>
+    <div id="supermeta" class="hide-super">
+      <div id="supermeta-label">⭐ SUPERMETA · R$ 200.000</div>
+      <div class="obj-linha">
+        <div id="supermeta-barra-wrap">
+          <div id="supermeta-barra-fill" style="width:0%"></div>
+          <div id="supermeta-pct">0%</div>
+        </div>
+        <span id="supermeta-trofeu" class="obj-trofeu" title="Supermeta batida!">🏆</span>
+      </div>
     </div>
   </div>
 
@@ -859,6 +884,7 @@ function urlDados(c) {
 const POLL_INTERVAL = 20 * 1000;   // 20 segundos
 const CARD_DURACAO  = 20 * 1000;   // card de celebração visível por 20 segundos
 const META_MES      = 150000;      // Objetivo do mês em R$
+const SUPERMETA_MES = 200000;      // Supermeta do mês em R$ (barra dourada, mede o total vendido)
 
 // Consultores do time comercial — Parceiro / Venda Direta / vazio são ignorados
 // no somatório do objetivo e não têm foto
@@ -1025,7 +1051,7 @@ function atualizarObjetivo(dados) {
   const mesAtual = agora.getFullYear() + '-' + String(agora.getMonth() + 1).padStart(2, '0');
 
   const vendasMes = (dados[mesAtual] || []).filter(function(v) {
-    return ehConsultorTime(v.consultor);
+    return ehConsultorTime(v.consultor) && !v.cancelado; // estornadas não contam
   });
   const totalMes  = vendasMes.reduce(function(acc, v) {
     return acc + (parseFloat(v.valor_final) || 0);
@@ -1063,6 +1089,25 @@ function atualizarObjetivo(dados) {
     pctEl.style.right  = '10px';
     pctEl.style.left   = 'auto';
     pctEl.style.color  = '#fff';
+  }
+
+  // Troféu do objetivo
+  document.getElementById('objetivo-trofeu').classList.toggle('on', bateu);
+
+  // SUPERMETA: aparece ao bater o objetivo; mede o TOTAL vendido sobre R$ 200 mil
+  const superWrap = document.getElementById('supermeta');
+  superWrap.classList.toggle('hide-super', !bateu);
+  if (bateu) {
+    const bateuSuper = totalMes >= SUPERMETA_MES;
+    const pctSuper   = bateuSuper ? 100 : Math.min((totalMes / SUPERMETA_MES) * 100, 99.9);
+    const pctSuperTx = bateuSuper ? 100 : Math.min(Math.round(pctSuper), 99);
+    document.getElementById('supermeta-barra-fill').style.width = pctSuper.toFixed(1) + '%';
+    const superPctEl = document.getElementById('supermeta-pct');
+    superPctEl.textContent = pctSuperTx + '%';
+    // texto claro sobre a parte vazia da barra; escuro quando a barra dourada enche
+    superPctEl.style.color = bateuSuper ? '#2a1d00' : '#fff';
+    superPctEl.style.textShadow = bateuSuper ? 'none' : '0 1px 4px rgba(0,0,0,0.6)';
+    document.getElementById('supermeta-trofeu').classList.toggle('on', bateuSuper);
   }
 }
 
@@ -1385,7 +1430,7 @@ function poll() {
         // Define a última venda do mês como "última venda" no card central
         const mesAtual = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
         const vendasMes = (dados[mesAtual] || []).filter(function(v) {
-          return v.data_venda && (parseFloat(v.valor_final) || 0) > 0 && ehConsultorTime(v.consultor);
+          return v.data_venda && (parseFloat(v.valor_final) || 0) > 0 && ehConsultorTime(v.consultor) && !v.cancelado;
         });
 
         if (vendasMes.length > 0) {
@@ -1409,7 +1454,7 @@ function poll() {
 
       // Detecta vendas novas (apenas do time comercial)
       const novas = Object.keys(todasVendas).filter(function(k) {
-        return !vendasConhecidas[k] && ehConsultorTime(todasVendas[k].consultor);
+        return !vendasConhecidas[k] && ehConsultorTime(todasVendas[k].consultor) && !todasVendas[k].cancelado;
       });
 
       if (novas.length > 0) {
