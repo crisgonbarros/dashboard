@@ -1007,8 +1007,12 @@ function garantirAudioCtx() {
 })();
 
 // ─── ESTADO ──────────────────────────────────────────────────────────────────
+// Identidade fixa da venda: o carimbo do formulário (momento do lançamento) nunca muda,
+// então correções do financeiro (valor, data, nome, pagamento) não viram "venda nova".
+// Sem carimbo (linha digitada direto na planilha): usa data + nome, sem o valor.
 function chaveVenda(v) {
-  return (v.data_venda || '') + '|' + (v.nome || '') + '|' + (v.valor_final || 0);
+  if (v.lancamento) return 'L|' + v.lancamento;
+  return 'D|' + (v.data_venda || '') + '|' + String(v.nome || '').trim().toLowerCase();
 }
 
 let vendasConhecidas  = null; // null = primeira carga
@@ -1463,6 +1467,15 @@ function poll() {
           return chaveLanc(todasVendas[b]).localeCompare(chaveLanc(todasVendas[a]));
         });
         celebrar(todasVendas[novas[0]]);
+      } else {
+        // Sem venda nova: se o financeiro corrigiu valor/dados de uma venda já exibida,
+        // atualiza o card e o histórico com a versão corrigida (sem comemorar)
+        const atual = function(v) { return v ? (todasVendas[chaveVenda(v)] || v) : v; };
+        const antesCard = JSON.stringify(ultimaVenda), antesHist = JSON.stringify(historicoVendas);
+        ultimaVenda = atual(ultimaVenda);
+        historicoVendas = historicoVendas.map(atual);
+        if (ultimaVenda && JSON.stringify(ultimaVenda) !== antesCard && !celebrandoAgora) mostrarUltimaVenda(ultimaVenda);
+        if (JSON.stringify(historicoVendas) !== antesHist) renderizarHistorico();
       }
 
       vendasConhecidas = todasVendas;
